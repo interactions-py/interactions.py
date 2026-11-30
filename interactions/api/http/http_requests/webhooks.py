@@ -185,7 +185,7 @@ class WebhookRequests:
         webhook_token: str,
         message_id: "Snowflake_Type",
         payload: dict,
-        files: None | list["UPLOADABLE_TYPE"] = None,
+        files: list["UPLOADABLE_TYPE"] | None = None,
     ) -> discord_typings.MessageData:
         """
         Edits a previously-sent webhook message from the same token.
