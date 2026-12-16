@@ -117,7 +117,7 @@ class Resolved:
         return default
 
     @classmethod
-    def from_dict(cls, client: "interactions.Client", data: dict, guild_id: None | Snowflake = None) -> Self:
+    def from_dict(cls, client: "interactions.Client", data: dict, guild_id: Snowflake | None = None) -> Self:
         instance = cls()
 
         if channels := data.get("channels"):
@@ -671,7 +671,7 @@ class ContextMenuContext(InteractionContext[ClientT], ModalMixin):
     """The id of the target of the context menu."""
     editing_origin: bool
     """Whether you have deferred the interaction and are editing the original response."""
-    target_type: None | CommandType
+    target_type: CommandType | None
     """The type of the target of the context menu."""
 
     def __init__(self, client: "ClientT") -> None:
@@ -731,7 +731,7 @@ class ContextMenuContext(InteractionContext[ClientT], ModalMixin):
         self.editing_origin = edit_origin
 
     @property
-    def target(self) -> None | Message | User | Member:
+    def target(self) -> Message | User | Member | None:
         """
         The target of the context menu.
 

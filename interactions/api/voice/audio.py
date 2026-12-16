@@ -302,7 +302,7 @@ class Audio(BaseAudio):
                     self.buffer.initialised.set()
                 time.sleep(0.1)
 
-    def pre_buffer(self, duration: None | float = None) -> None:
+    def pre_buffer(self, duration: float | None = None) -> None:
         """
         Start pre-buffering the audio.
 
