@@ -140,7 +140,7 @@ class Resolved:
 
         if messages := data.get("messages"):
             for key, _msg in messages.items():
-                instance.messages[Snowflake(key)] = client.cache.place_message_data(_msg)
+                instance.messages[Snowflake(key)] = client.cache.place_message_data({**_msg, "guild_id": guild_id})
 
         if attachments := data.get("attachments"):
             for key, _attach in attachments.items():
@@ -316,7 +316,7 @@ class BaseInteractionContext(BaseContext[ClientT]):
             client.cache.place_user_data(payload["user"])
 
         if message_data := payload.get("message"):
-            message = client.cache.place_message_data(message_data)
+            message = client.cache.place_message_data({**message_data, "guild_id": payload.get("guild_id")})
             instance.message_id = message.id
 
         instance.guild_id = to_optional_snowflake(payload.get("guild_id"))
