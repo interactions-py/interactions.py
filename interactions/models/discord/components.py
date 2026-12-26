@@ -1131,9 +1131,9 @@ class CollapsibleItem(DictSerializationMixin):
 
     Attributes:
         components list[ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent]: Components shown when the item is expanded; at least 1.
-        label str: Text displayed for the item
+        label str: Text displayed for the item.
         description Optional[str]: An optional description text for the label.
-        expanded Optional[bool]: Whether the item is expanded when the message is first displayed, default false).
+        expanded Optional[bool]: Whether the item is expanded when the message is first displayed, default false.
 
     """
 
