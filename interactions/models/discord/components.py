@@ -287,7 +287,7 @@ class Button(InteractiveComponent):
         *,
         style: ButtonStyle | int,
         label: str | None = None,
-        emoji: "PartialEmoji | None | str" = None,
+        emoji: "PartialEmoji | str | None" = None,
         custom_id: str | None = None,
         sku_id: Snowflake_Type | None = None,
         url: str | None = None,
@@ -525,7 +525,7 @@ class StringSelectOption(BaseComponent):
         label: str,
         value: str,
         description: str | None = None,
-        emoji: "PartialEmoji | None | str" = None,
+        emoji: "PartialEmoji | str | None" = None,
         default: bool = False,
     ) -> None:
         self.label: str = label
