@@ -65,7 +65,7 @@ class Task:
             return None
 
         next_run = self.next_run
-        return next_run - datetime.now() if next_run is not None else None
+        return next_run - datetime.now(tz=next_run.tzinfo) if next_run is not None else None
 
     def on_error_sentry_hook(self, error: Exception) -> None:
         """A dummy method for interactions.ext.sentry to hook"""

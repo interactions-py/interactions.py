@@ -129,12 +129,21 @@ class OrTrigger(BaseTrigger):
         self.triggers: list[BaseTrigger] = list(trigger)
         self.current_trigger: BaseTrigger = None
 
+    def reschedule(self) -> None:
+        """Update the last call time of this trigger and all sub-triggers to now"""
+        super().reschedule()
+        for trigger in self.triggers:
+            trigger.reschedule()
+
     def set_last_call_time(self, call_time: datetime) -> None:
         self.current_trigger.last_call_time = call_time
 
     def _get_delta(self, d: BaseTrigger) -> timedelta:
         next_fire = d.next_fire()
-        return abs(next_fire - self.last_call_time) if next_fire else timedelta.max
+        if not next_fire:
+            return timedelta.max
+        # some triggers return an aware datetime, others a naive one in local time
+        return abs(next_fire.astimezone() - self.last_call_time.astimezone())
 
     def __or__(self, other: "BaseTrigger") -> "OrTrigger":
         self.triggers.append(other)
