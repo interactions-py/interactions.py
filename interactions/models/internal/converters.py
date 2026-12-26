@@ -411,12 +411,13 @@ class MessageConverter(Converter[Message]):
         data = match.groupdict()
 
         message_id = data["message_id"]
-        channel_id = int(data["channel_id"]) if data.get("channel_id") else ctx.channel.id
+        channel_id = int(data["channel_id"]) if data.get("channel_id") else ctx.channel_id
 
         # this guild checking is technically unnecessary, but we do it just in case
         # it means a user cant just provide an invalid guild id and still get a message
-        guild_id = data["guild_id"] if data.get("guild_id") else ctx.guild_id
-        guild_id = int(guild_id) if guild_id != "@me" else None
+        # ctx.guild_id is empty in private messages
+        guild_id = data.get("guild_id") or ctx.guild_id
+        guild_id = int(guild_id) if guild_id and guild_id != "@me" else None
 
         try:
             # this takes less possible requests than getting the guild and/or channel
