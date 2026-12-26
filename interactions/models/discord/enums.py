@@ -739,6 +739,8 @@ class ComponentType(CursedIntEnum):
     """Checkbox group component for modals"""
     CHECKBOX = 23
     """Checkbox component for modals"""
+    COLLAPSIBLE = 24
+    """Collapsible component for grouping components in messages"""
 
     # TODO: this is hacky, is there a better way to do this?
     @staticmethod
@@ -751,6 +753,7 @@ class ComponentType(CursedIntEnum):
             ComponentType.FILE,
             ComponentType.SEPARATOR,
             ComponentType.CONTAINER,
+            ComponentType.COLLAPSIBLE,
         }
 
     @property
