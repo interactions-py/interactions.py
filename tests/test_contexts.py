@@ -1,3 +1,5 @@
+import asyncio
+
 import interactions
 from interactions.client.client import Client
 from interactions.models.discord.application import Application
@@ -107,3 +109,77 @@ def test_interaction_message_in_dm(bot: Client, get_message) -> None:
     assert message.guild is None
     assert isinstance(message.author, interactions.User)
     assert message.jump_url == f"https://discord.com/channels/@me/{message._channel_id}/{message.id}"
+
+
+class FakeInteractionHTTP:
+    """Answers like Discord does: an interaction can only have one initial response."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.acknowledged = False
+
+    async def post_initial_response(self, payload: dict, *_, **__) -> dict:
+        assert not self.acknowledged, "Interaction has already been acknowledged"
+        self.acknowledged = True
+        self.calls.append(f"initial:{int(payload['type'])}")
+        await asyncio.sleep(0.01)
+        return {}
+
+    async def _call(self, name: str) -> dict:
+        self.calls.append(name)
+        await asyncio.sleep(0.01)
+        return {"id": "1"}
+
+    async def edit_interaction_message(self, *_, **__) -> dict:
+        return await self._call("edit")
+
+    async def post_followup(self, *_, **__) -> dict:
+        return await self._call("followup")
+
+    async def get_interaction_message(self, *_, **__) -> dict:
+        return await self._call("get")
+
+
+@pytest.fixture()
+def slash_ctx(bot: Client) -> interactions.SlashContext:
+    bot.http = FakeInteractionHTTP()
+    ctx = interactions.SlashContext(bot)
+    ctx.id = interactions.Snowflake(1)
+    ctx.token = "token"
+    return ctx
+
+
+@pytest.mark.asyncio
+async def test_send_while_auto_defer_is_in_progress(slash_ctx: interactions.SlashContext) -> None:
+    auto_defer = interactions.AutoDefer(enabled=True)
+    await asyncio.gather(auto_defer.defer(slash_ctx), slash_ctx._send_http_request({"content": "hello"}))
+
+    assert slash_ctx.client.http.calls == ["initial:5", "edit"]
+    assert slash_ctx.deferred
+    assert slash_ctx.responded
+
+
+@pytest.mark.asyncio
+async def test_auto_defer_while_sending(slash_ctx: interactions.SlashContext) -> None:
+    auto_defer = interactions.AutoDefer(enabled=True)
+    await asyncio.gather(slash_ctx._send_http_request({"content": "hello"}), auto_defer.defer(slash_ctx))
+
+    assert slash_ctx.client.http.calls == ["initial:4", "get"]
+    assert slash_ctx.responded
+    assert not slash_ctx.deferred
+
+
+@pytest.mark.asyncio
+async def test_send_several_messages_at_once(slash_ctx: interactions.SlashContext) -> None:
+    await asyncio.gather(*(slash_ctx._send_http_request({"content": str(i)}) for i in range(3)))
+
+    assert slash_ctx.client.http.calls == ["initial:4", "get", "followup", "followup"]
+
+
+@pytest.mark.asyncio
+async def test_defer_while_auto_defer_is_in_progress(slash_ctx: interactions.SlashContext) -> None:
+    auto_defer = interactions.AutoDefer(enabled=True)
+    _, error = await asyncio.gather(auto_defer.defer(slash_ctx), slash_ctx.defer(), return_exceptions=True)
+
+    assert isinstance(error, interactions.errors.AlreadyDeferred)
+    assert slash_ctx.client.http.calls == ["initial:5"]
