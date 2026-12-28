@@ -70,6 +70,12 @@ class Application(DiscordObject):
     """Default scopes and permissions for each supported installation context. Value for each key is an integration type configuration object"""
     custom_install_url: Optional[str] = attrs.field(repr=False, default=None)
     """The application's custom authorization link for invitation to a guild"""
+    approximate_guild_count: Optional[int] = attrs.field(repr=False, default=None)
+    """The approximate number of guilds the application has been added to"""
+    approximate_user_install_count: Optional[int] = attrs.field(repr=False, default=None)
+    """The approximate number of users that have installed the application"""
+    approximate_user_authorization_count: Optional[int] = attrs.field(repr=False, default=None)
+    """The approximate number of users that have OAuth2 authorizations for the application"""
 
     @classmethod
     def _process_dict(cls, data: Dict[str, Any], client: "Client") -> Dict[str, Any]:
