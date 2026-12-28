@@ -476,6 +476,20 @@ class DefaultableSelectMenu(BaseSelectMenu):
         super().__init__(**kwargs)
         self.default_values = defaults
 
+    @staticmethod
+    def _process_default_values(data: discord_typings.SelectMenuComponentData) -> list[SelectDefaultValues] | None:
+        """Get the default values out of a payload. They only hold an ID and a type, so they don't need a client."""
+        default_values = data.get("default_values")
+        if default_values is None:
+            return None
+        return [SelectDefaultValues(client=None, id=value["id"], type=value["type"]) for value in default_values]
+
+    @classmethod
+    def from_dict(cls, data: discord_typings.SelectMenuComponentData) -> "DefaultableSelectMenu":
+        menu = super().from_dict(data)
+        menu.default_values = cls._process_default_values(data)
+        return menu
+
     def add_default_value(
         self,
         value: Union[
@@ -857,6 +871,7 @@ class ChannelSelectMenu(DefaultableSelectMenu):
             disabled=data.get("disabled", False),
             required=data.get("required", True),
             channel_types=data.get("channel_types", []),
+            default_values=cls._process_default_values(data),
         )
 
     def __repr__(self) -> str:
