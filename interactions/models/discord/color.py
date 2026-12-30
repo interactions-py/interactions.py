@@ -172,6 +172,9 @@ class Color:
     def hex(self, value: str) -> None:
         """Set the color value from a hexadecimal string"""
         value = value.lstrip("#")
+        if len(value) == 3:
+            # expand shorthand hex, e.g. "abc" -> "aabbcc"
+            value = "".join(char * 2 for char in value)
         # split hex into 3 parts of 2 digits and convert each to int from base-16 number
         self.rgb = tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
 

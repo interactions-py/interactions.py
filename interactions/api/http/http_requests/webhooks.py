@@ -73,7 +73,7 @@ class WebhookRequests:
             Webhook object
 
         """
-        endpoint = "/webhooks/{webhook_id}" + f"/{webhook_token}" if webhook_token else ""
+        endpoint = "/webhooks/{webhook_id}/{webhook_token}" if webhook_token else "/webhooks/{webhook_id}"
 
         return await self.request(Route("GET", endpoint, webhook_id=webhook_id, webhook_token=webhook_token))
 
@@ -96,7 +96,7 @@ class WebhookRequests:
             webhook_token: The token for the webhook
 
         """
-        endpoint = "/webhooks/{webhook_id}" + f"/{webhook_token}" if webhook_token else ""
+        endpoint = "/webhooks/{webhook_id}/{webhook_token}" if webhook_token else "/webhooks/{webhook_id}"
 
         return await self.request(
             Route("PATCH", endpoint, webhook_id=webhook_id, webhook_token=webhook_token),
@@ -115,7 +115,7 @@ class WebhookRequests:
             Webhook object
 
         """
-        endpoint = "/webhooks/{webhook_id}" + f"/{webhook_token}" if webhook_token else ""
+        endpoint = "/webhooks/{webhook_id}/{webhook_token}" if webhook_token else "/webhooks/{webhook_id}"
 
         return await self.request(Route("DELETE", endpoint, webhook_id=webhook_id, webhook_token=webhook_token))
 
@@ -185,7 +185,7 @@ class WebhookRequests:
         webhook_token: str,
         message_id: "Snowflake_Type",
         payload: dict,
-        files: None | list["UPLOADABLE_TYPE"] = None,
+        files: list["UPLOADABLE_TYPE"] | None = None,
     ) -> discord_typings.MessageData:
         """
         Edits a previously-sent webhook message from the same token.

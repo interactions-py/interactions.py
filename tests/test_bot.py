@@ -15,8 +15,6 @@ from interactions import (
     MessageableMixin,
     GuildNews,
     ThreadableMixin,
-    ExplicitContentFilterLevel,
-    VerificationLevel,
     Client,
     Guild,
     GuildText,
@@ -58,6 +56,7 @@ except ImportError:
     pass
 
 TOKEN = os.environ.get("BOT_TOKEN")
+TEST_GUILD_ID = os.environ.get("TEST_GUILD_ID")
 if not TOKEN:
     pytest.skip(f"Skipping {os.path.basename(__file__)} - no token provided", allow_module_level=True)
 if os.environ.get("GITHUB_ACTIONS") and not os.environ.get("RUN_TESTBOT"):
@@ -89,21 +88,13 @@ async def bot(github_commit) -> Client:
 
 @pytest_asyncio.fixture(scope="module")
 async def guild(bot: Client) -> Guild:
-    guild = next((g for g in bot.guilds if g.name in ["Interactions.py Test Suite", "NAFF Test Suite"]), None)
+    guild = None
+    if TEST_GUILD_ID:
+        guild = next((g for g in bot.guilds if g.id == int(TEST_GUILD_ID)), None)
     if not guild:
-        log.info("No guild found, creating one...")
-
-        guild: interactions.Guild = await interactions.Guild.create("Interactions.py Test Suite", bot)
-        community_channel = await guild.create_text_channel("community_channel")
-
-        await guild.edit(
-            features=["COMMUNITY"],
-            rules_channel=community_channel,
-            system_channel=community_channel,
-            public_updates_channel=community_channel,
-            explicit_content_filter=ExplicitContentFilterLevel.ALL_MEMBERS,
-            verification_level=VerificationLevel.LOW,
-        )
+        guild = next((g for g in bot.guilds if g.name in ["Interactions.py Test Suite", "NAFF Test Suite"]), None)
+    if not guild:
+        pytest.skip("No test guild configured (TEST_GUILD_ID not set or invalid)", allow_module_level=True)
 
     yield guild
 

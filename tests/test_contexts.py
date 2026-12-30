@@ -2,7 +2,13 @@ import interactions
 from interactions.client.client import Client
 from interactions.models.discord.application import Application
 from interactions.models.discord.guild import Guild
-from tests.consts import SAMPLE_APPLICATION_DATA, SAMPLE_CHANNEL_DATA, SAMPLE_GUILD_DATA, SAMPLE_USER_DATA
+from tests.consts import (
+    SAMPLE_APPLICATION_DATA,
+    SAMPLE_CHANNEL_DATA,
+    SAMPLE_GUILD_DATA,
+    SAMPLE_MESSAGE_DATA,
+    SAMPLE_USER_DATA,
+)
 from tests.utils import generate_dummy_context
 
 from discord_typings import UserData
@@ -54,3 +60,50 @@ async def test_checks(bot: Client, guild: Guild) -> None:
     dm_only = interactions.dm_only()
     assert await dm_only(generate_dummy_context(guild_id=guild.id, client=bot)) is False
     assert await dm_only(generate_dummy_context(dm=True)) is True
+
+
+def interaction_payload(guild_id: str | None, **extra) -> dict:
+    user = SAMPLE_USER_DATA()
+    payload = {"id": "1", "token": "token", "locale": "en-US", "channel_id": "123456789012345678", **extra}
+    if guild_id is None:
+        return {**payload, "user": user}
+    return {
+        **payload,
+        "guild_id": guild_id,
+        "member": {"id": user["id"], "user": user, "roles": [], "permissions": "0"},
+    }
+
+
+def message_from_context_menu(bot: Client, guild_id: str | None) -> interactions.Message:
+    message = SAMPLE_MESSAGE_DATA()
+    data = {
+        "id": "2",
+        "name": "test",
+        "type": 3,
+        "target_id": message["id"],
+        "resolved": {"messages": {message["id"]: message}},
+    }
+    payload = interaction_payload(guild_id, type=2, data=data)
+    return interactions.ContextMenuContext.from_dict(bot, payload).target
+
+
+def message_from_component(bot: Client, guild_id: str | None) -> interactions.Message:
+    data = {"custom_id": "test", "component_type": 2}
+    payload = interaction_payload(guild_id, type=3, data=data, message=SAMPLE_MESSAGE_DATA())
+    return interactions.ComponentContext.from_dict(bot, payload).message
+
+
+@pytest.mark.parametrize("get_message", [message_from_context_menu, message_from_component])
+def test_interaction_message_in_guild(bot: Client, guild: Guild, get_message) -> None:
+    message = get_message(bot, str(guild.id))
+    assert message.guild is guild
+    assert isinstance(message.author, interactions.Member)
+    assert message.jump_url == f"https://discord.com/channels/{guild.id}/{message._channel_id}/{message.id}"
+
+
+@pytest.mark.parametrize("get_message", [message_from_context_menu, message_from_component])
+def test_interaction_message_in_dm(bot: Client, get_message) -> None:
+    message = get_message(bot, None)
+    assert message.guild is None
+    assert isinstance(message.author, interactions.User)
+    assert message.jump_url == f"https://discord.com/channels/@me/{message._channel_id}/{message.id}"

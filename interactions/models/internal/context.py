@@ -117,7 +117,7 @@ class Resolved:
         return default
 
     @classmethod
-    def from_dict(cls, client: "interactions.Client", data: dict, guild_id: None | Snowflake = None) -> Self:
+    def from_dict(cls, client: "interactions.Client", data: dict, guild_id: Snowflake | None = None) -> Self:
         instance = cls()
 
         if channels := data.get("channels"):
@@ -140,7 +140,7 @@ class Resolved:
 
         if messages := data.get("messages"):
             for key, _msg in messages.items():
-                instance.messages[Snowflake(key)] = client.cache.place_message_data(_msg)
+                instance.messages[Snowflake(key)] = client.cache.place_message_data({**_msg, "guild_id": guild_id})
 
         if attachments := data.get("attachments"):
             for key, _attach in attachments.items():
@@ -316,7 +316,7 @@ class BaseInteractionContext(BaseContext[ClientT]):
             client.cache.place_user_data(payload["user"])
 
         if message_data := payload.get("message"):
-            message = client.cache.place_message_data(message_data)
+            message = client.cache.place_message_data({**message_data, "guild_id": payload.get("guild_id")})
             instance.message_id = message.id
 
         instance.guild_id = to_optional_snowflake(payload.get("guild_id"))
@@ -671,7 +671,7 @@ class ContextMenuContext(InteractionContext[ClientT], ModalMixin):
     """The id of the target of the context menu."""
     editing_origin: bool
     """Whether you have deferred the interaction and are editing the original response."""
-    target_type: None | CommandType
+    target_type: CommandType | None
     """The type of the target of the context menu."""
 
     def __init__(self, client: "ClientT") -> None:
@@ -731,7 +731,7 @@ class ContextMenuContext(InteractionContext[ClientT], ModalMixin):
         self.editing_origin = edit_origin
 
     @property
-    def target(self) -> None | Message | User | Member:
+    def target(self) -> Message | User | Member | None:
         """
         The target of the context menu.
 
