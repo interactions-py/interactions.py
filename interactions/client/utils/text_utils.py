@@ -25,7 +25,7 @@ def mentions(
     if isinstance(query, str):
         return query in text
     if isinstance(query, re.Pattern):
-        return query.match(text) is not None
+        return query.search(text) is not None
     if isinstance(query, models.BaseUser):
         # mentions with <@!ID> aren't detected without the replacement
         return (query.mention in text.replace("@!", "@")) or (query.tag in text if tag_as_mention else False)
