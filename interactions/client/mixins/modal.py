@@ -1,3 +1,4 @@
+import asyncio
 import typing
 
 from interactions.models.discord.snowflake import Snowflake
@@ -17,14 +18,16 @@ class ModalMixin:
     """The interaction ID."""
     token: str
     """The interaction token."""
+    _response_lock: asyncio.Lock
 
     async def send_modal(self, modal: "interactions.Modal") -> "dict | interactions.Modal":
         """Send a modal to the user."""
-        if self.responded:
-            raise RuntimeError("Cannot send modal after responding")
         payload = modal if isinstance(modal, dict) else modal.to_dict()
 
-        await self.client.http.post_initial_response(payload, self.id, self.token)
+        async with self._response_lock:
+            if self.responded:
+                raise RuntimeError("Cannot send modal after responding")
 
-        self.responded = True
+            await self.client.http.post_initial_response(payload, self.id, self.token)
+            self.responded = True
         return modal

@@ -35,6 +35,6 @@ class AutoDefer:
 
     async def defer(self, ctx: "InteractionContext") -> None:
         """Defer the command"""
-        if not ctx.responded or not ctx.deferred:
+        if not ctx.responded and not ctx.deferred:
             with contextlib.suppress(AlreadyDeferred, NotFound, BadRequest, HTTPException):
                 await ctx.defer(ephemeral=self.ephemeral)

@@ -1,4 +1,5 @@
 import abc
+import asyncio
 import datetime
 import re
 import contextlib
@@ -285,6 +286,8 @@ class BaseInteractionContext(BaseContext[ClientT]):
         self.deferred = False
         self.responded = False
         self.ephemeral = False
+        # held while sending the initial response, so that nothing else can respond before the state above is updated
+        self._response_lock = asyncio.Lock()
 
     @classmethod
     def from_dict(cls, client: "ClientT", payload: dict) -> Self:
@@ -435,9 +438,11 @@ class InteractionContext(BaseInteractionContext[ClientT], SendMixin):
         """
         if suppress_error:
             with contextlib.suppress(AlreadyDeferred, AlreadyResponded, HTTPException):
-                await self._defer(ephemeral=ephemeral)
+                async with self._response_lock:
+                    await self._defer(ephemeral=ephemeral)
         else:
-            await self._defer(ephemeral=ephemeral)
+            async with self._response_lock:
+                await self._defer(ephemeral=ephemeral)
 
     async def _defer(self, *, ephemeral: bool = False) -> None:
         if self.deferred:
@@ -464,51 +469,64 @@ class InteractionContext(BaseInteractionContext[ClientT], SendMixin):
         When used, the user will be prompted to subscribe to premium to use this feature.
         Only available for applications with monetization enabled.
         """
-        if self.responded:
-            raise RuntimeError("Cannot send a premium required response after responding")
+        async with self._response_lock:
+            if self.responded:
+                raise RuntimeError("Cannot send a premium required response after responding")
 
-        await self.client.http.post_initial_response({"type": 10}, self.id, self.token)
-        self.responded = True
+            await self.client.http.post_initial_response({"type": 10}, self.id, self.token)
+            self.responded = True
 
     async def _send_http_request(
         self, message_payload: dict, files: typing.Iterable["UPLOADABLE_TYPE"] | None = None
     ) -> dict:
-        if const.has_client_feature("FOLLOWUP_INTERACTIONS_FOR_IMAGES") and not self.deferred and not self.responded:
+        async with self._response_lock:
+            if not self.responded:
+                return await self._send_first_message(message_payload, files)
+
+        # the lock is not needed anymore, any number of followups can be sent at the same time
+        message_data = await self.client.http.post_followup(
+            message_payload, self.client.app.id, self.token, files=files
+        )
+        return message_data or await self._fetch_original_message(message_data)
+
+    async def _fetch_original_message(self, default: typing.Any) -> typing.Any:
+        try:
+            return await self.client.http.get_interaction_message(self.client.app.id, self.token)
+        except HTTPException:
+            return default
+
+    async def _send_first_message(
+        self, message_payload: dict, files: typing.Iterable["UPLOADABLE_TYPE"] | None = None
+    ) -> dict:
+        """Send the first message of this interaction. The response lock must be held."""
+        if const.has_client_feature("FOLLOWUP_INTERACTIONS_FOR_IMAGES") and not self.deferred:
             # experimental bypass for discords broken image proxy
             if embeds := message_payload.get("embeds", {}):
                 if any(e.get("image") for e in embeds) or any(e.get("thumbnail") for e in embeds):
                     if MessageFlags.EPHEMERAL in message_payload.get("flags", MessageFlags.NONE):
                         self.ephemeral = True
-                    await self.defer(ephemeral=self.ephemeral)
+                    await self._defer(ephemeral=self.ephemeral)
 
-        if self.responded:
-            message_data = await self.client.http.post_followup(
-                message_payload, self.client.app.id, self.token, files=files
-            )
-        else:
-            if isinstance(message_payload, FormData) and not self.deferred:
-                await self.defer(ephemeral=self.ephemeral)
-            if self.deferred:
-                if const.has_client_feature("FOLLOWUP_INTERACTIONS_FOR_IMAGES"):
-                    message_data = await self.client.http.post_followup(
-                        message_payload, self.client.app.id, self.token, files=files
-                    )
-                else:
-                    message_data = await self.client.http.edit_interaction_message(
-                        message_payload, self.client.app.id, self.token, files=files
-                    )
+        if isinstance(message_payload, FormData) and not self.deferred:
+            await self._defer(ephemeral=self.ephemeral)
+        if self.deferred:
+            if const.has_client_feature("FOLLOWUP_INTERACTIONS_FOR_IMAGES"):
+                message_data = await self.client.http.post_followup(
+                    message_payload, self.client.app.id, self.token, files=files
+                )
             else:
-                payload = {
-                    "type": CallbackType.CHANNEL_MESSAGE_WITH_SOURCE,
-                    "data": message_payload,
-                }
-                message_data = await self.client.http.post_initial_response(payload, self.id, self.token, files=files)
+                message_data = await self.client.http.edit_interaction_message(
+                    message_payload, self.client.app.id, self.token, files=files
+                )
+        else:
+            payload = {
+                "type": CallbackType.CHANNEL_MESSAGE_WITH_SOURCE,
+                "data": message_payload,
+            }
+            message_data = await self.client.http.post_initial_response(payload, self.id, self.token, files=files)
 
         if not message_data:
-            try:
-                message_data = await self.client.http.get_interaction_message(self.client.app.id, self.token)
-            except HTTPException:
-                pass
+            message_data = await self._fetch_original_message(message_data)
 
         self.responded = True
         return message_data
@@ -703,9 +721,11 @@ class ContextMenuContext(InteractionContext[ClientT], ModalMixin):
         """
         if suppress_error:
             with contextlib.suppress(AlreadyDeferred, AlreadyResponded, HTTPException):
-                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+                async with self._response_lock:
+                    await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
         else:
-            await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+            async with self._response_lock:
+                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
 
     async def _defer(self, *, ephemeral: bool = False, edit_origin: bool = False) -> None:
         if self.deferred:
@@ -811,9 +831,11 @@ class ComponentContext(InteractionContext[ClientT], ModalMixin):
         """
         if suppress_error:
             with contextlib.suppress(AlreadyDeferred, AlreadyResponded, HTTPException):
-                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+                async with self._response_lock:
+                    await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
         else:
-            await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+            async with self._response_lock:
+                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
 
     async def _defer(self, *, ephemeral: bool = False, edit_origin: bool = False) -> None:
         if self.deferred:
@@ -876,10 +898,6 @@ class ComponentContext(InteractionContext[ClientT], ModalMixin):
             The message after it was edited.
 
         """
-        if not self.responded and not self.deferred and (files or file):
-            # Discord doesn't allow files at initial response, so we defer then edit.
-            await self.defer(edit_origin=True)
-
         message_payload = process_message_payload(
             content=content,
             embeds=embed if embeds is None else embeds,
@@ -889,29 +907,34 @@ class ComponentContext(InteractionContext[ClientT], ModalMixin):
         )
 
         message_data = None
-        if self.deferred:
-            if not self.editing_origin:
-                get_logger().warning(
-                    "If you want to edit the original message, and need to defer, you must set the `edit_origin` kwarg to True!"
+        async with self._response_lock:
+            if not self.responded and not self.deferred and (files or file):
+                # Discord doesn't allow files at initial response, so we defer then edit.
+                await self._defer(edit_origin=True)
+
+            if self.deferred:
+                if not self.editing_origin:
+                    get_logger().warning(
+                        "If you want to edit the original message, and need to defer, you must set the `edit_origin` kwarg to True!"
+                    )
+
+                message_data = await self.client.http.edit_interaction_message(
+                    message_payload, self.client.app.id, self.token, files=file if files is None else files
                 )
+                self.deferred = False
+                self.editing_origin = False
+            else:
+                payload = {"type": CallbackType.UPDATE_MESSAGE, "data": message_payload}
+                await self.client.http.post_initial_response(
+                    payload, str(self.id), self.token, files=file if files is None else files
+                )
+                message_data = await self.client.http.get_interaction_message(self.client.app.id, self.token)
 
-            message_data = await self.client.http.edit_interaction_message(
-                message_payload, self.client.app.id, self.token, files=file if files is None else files
-            )
-            self.deferred = False
-            self.editing_origin = False
-        else:
-            payload = {"type": CallbackType.UPDATE_MESSAGE, "data": message_payload}
-            await self.client.http.post_initial_response(
-                payload, str(self.id), self.token, files=file if files is None else files
-            )
-            message_data = await self.client.http.get_interaction_message(self.client.app.id, self.token)
-
-        if message_data:
-            message = self.client.cache.place_message_data(message_data)
-            self.message_id = message.id
-            self.responded = True
-            return message
+            if message_data:
+                message = self.client.cache.place_message_data(message_data)
+                self.message_id = message.id
+                self.responded = True
+                return message
 
     @property
     def component(self) -> typing.Optional[BaseComponent]:
@@ -1028,9 +1051,11 @@ class ModalContext(InteractionContext[ClientT]):
         """
         if suppress_error:
             with contextlib.suppress(AlreadyDeferred, AlreadyResponded, HTTPException):
-                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+                async with self._response_lock:
+                    await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
         else:
-            await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
+            async with self._response_lock:
+                await self._defer(ephemeral=ephemeral, edit_origin=edit_origin)
 
     async def _defer(self, *, ephemeral: bool = False, edit_origin: bool = False) -> None:
         if self.deferred:
