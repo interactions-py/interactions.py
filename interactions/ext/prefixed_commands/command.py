@@ -44,6 +44,7 @@ __all__ = (
 
 
 _STARTING_QUOTES = frozenset(_quotes.keys())
+_ENDING_QUOTES = frozenset(_quotes.values())
 
 
 class PrefixedCommandParameter:
@@ -157,7 +158,8 @@ class _PrefixedArgsIterator:
 
     def _remove_quotes(self, arg: str) -> str:
         # this removes quotes from the arguments themselves
-        return arg[1:-1] if arg[0] in _STARTING_QUOTES else arg
+        is_quoted = len(arg) > 1 and arg[0] in _STARTING_QUOTES and arg[-1] in _ENDING_QUOTES
+        return arg[1:-1] if is_quoted else arg
 
     def _finish_args(self) -> tuple[str]:
         result = self.args[self.index - 1 :]

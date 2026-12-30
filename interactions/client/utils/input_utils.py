@@ -60,11 +60,12 @@ _quotes = {
     "《": "》",
     "〈": "〉",
 }
-_pending_regex = r"(1.*2|[^\t\f\v ]+)"
-_pending_regex = _pending_regex.replace("1", f"[{''.join(list(_quotes.keys()))}]")
-_pending_regex = _pending_regex.replace("2", f"[{''.join(list(_quotes.values()))}]")
+# A quoted argument ends at the first quote that closes the one it starts with. If there is none,
+# any closing quote will do, as some keyboards mix them.
+_quoted_regex = "|".join(f"{opening}.*?{closing}" for opening, closing in _quotes.items())
+_mixed_quotes_regex = f"[{''.join(_quotes.keys())}].*?[{''.join(_quotes.values())}]"
 
-arg_parse = re.compile(_pending_regex)
+arg_parse = re.compile(rf"{_quoted_regex}|{_mixed_quotes_regex}|[^\t\f\v ]+")
 white_space = re.compile(r"\s+")
 
 
