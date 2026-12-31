@@ -33,6 +33,8 @@ __all__ = (
     "BaseSelectMenu",
     "Button",
     "ChannelSelectMenu",
+    "CollapsibleComponent",
+    "CollapsibleItem",
     "ContainerComponent",
     "DefaultableSelectMenu",
     "FileComponent",
@@ -1123,25 +1125,21 @@ class SeparatorComponent(BaseComponent):
         }
 
 
-class ContainerComponent(
-    BaseComponent,
-    UserList[
-        ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent
-    ],
-):
+class CollapsibleItem(DictSerializationMixin):
     """
-    A top-level layout component. Containers are visually distinct from surrounding components and have an optional customizable color bar.
+    Represents subset of components that are held within a CollapsibleComponent.
 
     Attributes:
-        components list[ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent]: The components to include in this container.
-        accent_color Optional[int]: The color of the container as an integer value, default None.
-        spoiler bool: Whether the container should be marked as a spoiler, default false.
-        type Union[ComponentType, int]: The type of component, as defined by discord. This cannot be modified.
+        components list[ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent]: Components shown when the item is expanded; at least 1.
+        label str: Text displayed for the item.
+        description Optional[str]: An optional description text for the label.
+        expanded Optional[bool]: Whether the item is expanded when the message is first displayed, default false.
 
     """
 
-    accent_color: Optional[int] = None
-    spoiler: bool = False
+    label: str
+    description: Optional[str] = None
+    expanded: Optional[bool] = False
 
     def __init__(
         self,
@@ -1151,13 +1149,14 @@ class ContainerComponent(
         | MediaGalleryComponent
         | FileComponent
         | SeparatorComponent,
-        accent_color: Optional[int | str | Color] = None,
-        spoiler: bool = False,
+        label: str,
+        description: Optional[str] = None,
+        expanded: bool = False,
     ):
+        self.label = label
         self.data = list(components)
-        self.accent_color = process_color(accent_color)
-        self.spoiler = spoiler
-        self.type = ComponentType.CONTAINER
+        self.description = description
+        self.expanded = expanded
 
     @property
     def components(
@@ -1181,11 +1180,140 @@ class ContainerComponent(
     ) -> None:
         self.data = value
 
+    @classmethod
+    def from_dict(cls, data: dict) -> Self:
+        return cls(
+            *[BaseComponent.from_dict_factory(component) for component in data["components"]],
+            label=data["label"],
+            description=data.get("description"),
+            expanded=data.get("expanded", False),
+        )
+
+    def __repr__(self) -> str:
+        return f"<{self.__class__.__name__} label={self.label} components={self.components} description={self.description} expanded={self.expanded}>"
+
+    def to_dict(self) -> dict:
+        return {
+            "label": self.label,
+            "components": [component.to_dict() for component in self.components],
+            "description": self.description,
+            "expanded": self.expanded,
+        }
+
+
+class CollapsibleComponent(BaseComponent):
+    """
+    A top-level layout component that groups components into one or more items.
+
+    Attributes:
+        items list[CollapsibleItem]: The items to include in this Collapsible.
+        type Union[ComponentType, int]: The type of component, as defined by discord. This cannot be modified.
+
+    """
+
+    items: list[CollapsibleItem]
+
+    def __init__(self, *items: CollapsibleItem):
+        self.items = list(items)
+        self.type = ComponentType.COLLAPSIBLE
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Self:
+        return cls(*[CollapsibleItem.from_dict(item) for item in data["items"]])
+
+    def __repr__(self) -> str:
+        return f"<{self.__class__.__name__} type={self.type} items={self.items}>"
+
+    def to_dict(self) -> dict:
+        return {
+            "type": self.type.value,
+            "items": [item.to_dict() for item in self.items],
+        }
+
+
+class ContainerComponent(
+    BaseComponent,
+    UserList[
+        ActionRow
+        | SectionComponent
+        | TextDisplayComponent
+        | MediaGalleryComponent
+        | FileComponent
+        | SeparatorComponent
+        | CollapsibleComponent
+    ],
+):
+    """
+    A top-level layout component. Containers are visually distinct from surrounding components and have an optional customizable color bar.
+
+    Attributes:
+        components list[ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent | CollapsibleComponent]: The components to include in this container.
+        accent_color Optional[int]: The color of the container as an integer value, default None.
+        spoiler bool: Whether the container should be marked as a spoiler, default false.
+        type Union[ComponentType, int]: The type of component, as defined by discord. This cannot be modified.
+
+    """
+
+    accent_color: Optional[int] = None
+    spoiler: bool = False
+
+    def __init__(
+        self,
+        *components: ActionRow
+        | SectionComponent
+        | TextDisplayComponent
+        | MediaGalleryComponent
+        | FileComponent
+        | SeparatorComponent
+        | CollapsibleComponent,
+        accent_color: Optional[int | str | Color] = None,
+        spoiler: bool = False,
+    ):
+        self.data = list(components)
+        self.accent_color = process_color(accent_color)
+        self.spoiler = spoiler
+        self.type = ComponentType.CONTAINER
+
+    @property
+    def components(
+        self,
+    ) -> list[
+        ActionRow
+        | SectionComponent
+        | TextDisplayComponent
+        | MediaGalleryComponent
+        | FileComponent
+        | SeparatorComponent
+        | CollapsibleComponent
+    ]:
+        return self.data
+
+    @components.setter
+    def components(
+        self,
+        value: list[
+            ActionRow
+            | SectionComponent
+            | TextDisplayComponent
+            | MediaGalleryComponent
+            | FileComponent
+            | SeparatorComponent
+            | CollapsibleComponent
+        ],
+    ) -> None:
+        self.data = value
+
     @overload
     def __getitem__(
         self, i: int
     ) -> (
-        ActionRow | SectionComponent | TextDisplayComponent | MediaGalleryComponent | FileComponent | SeparatorComponent
+        ActionRow
+        | SectionComponent
+        | TextDisplayComponent
+        | MediaGalleryComponent
+        | FileComponent
+        | SeparatorComponent
+        | CollapsibleComponent
     ): ...
 
     @overload
@@ -1201,6 +1329,7 @@ class ContainerComponent(
         | MediaGalleryComponent
         | FileComponent
         | SeparatorComponent
+        | CollapsibleComponent
     ):
         if isinstance(i, slice):
             return self.__class__(*self.data[i], accent_color=self.accent_color, spoiler=self.spoiler)
@@ -1380,4 +1509,5 @@ TYPE_COMPONENT_MAPPING = {
     ComponentType.FILE: FileComponent,
     ComponentType.SEPARATOR: SeparatorComponent,
     ComponentType.CONTAINER: ContainerComponent,
+    ComponentType.COLLAPSIBLE: CollapsibleComponent,
 }

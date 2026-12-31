@@ -16,6 +16,9 @@ from interactions import (
     GuildNews,
     ThreadableMixin,
     Client,
+    CollapsibleComponent,
+    CollapsibleItem,
+    TextDisplayComponent,
     Guild,
     GuildText,
     Embed,
@@ -427,7 +430,7 @@ async def test_embeds(bot: Client, channel: GuildText) -> None:
             await thread.delete()
 
 
-@pytest.mark.asyncio
+@pytest.mark.asyncio(loop_scope="module")
 async def test_components(bot: Client, channel: GuildText) -> None:
     msg = await channel.send("Component Tests")
     thread = await msg.create_thread("Test Thread")
@@ -450,6 +453,17 @@ async def test_components(bot: Client, channel: GuildText) -> None:
         await thread.send(
             "Test - StringSelectMenu",
             components=StringSelectMenu(StringSelectOption(label="test", value="test")),
+        )
+
+        await thread.send(
+            components=CollapsibleComponent(
+                CollapsibleItem(
+                    TextDisplayComponent("test"),
+                    label="test",
+                    description="test",
+                    expanded=False,
+                ),
+            ),
         )
 
         Modal(ParagraphText(label="test", value="test value, press send"), title="Test Modal")
