@@ -118,6 +118,8 @@ class BucketLock:
         self.logger = constants.get_logger()
 
         self._lock: asyncio.Lock = asyncio.Lock()
+        self._reset_time: float = 0.0
+        self._unlock_task: asyncio.Task[None] | None = None
 
     def __repr__(self) -> str:
         return f"<BucketLock: {self.bucket_hash or 'Generic'}, limit: {self.limit}, remaining: {self.remaining}, delta: {self.delta}>"
@@ -180,27 +182,38 @@ class BucketLock:
         """
         Locks the bucket for a given duration.
 
+        If the bucket is already locked, extends the unlock deadline when the
+        new duration ends later than the current one.
+
         Args:
             duration: The duration to lock the bucket for.
             block: Whether to block until the bucket is unlocked.
 
-        Raises:
-            RuntimeError: If the bucket is already locked.
-
         """
-        if self._lock.locked():
-            raise RuntimeError("Attempted to lock a bucket that is already locked.")
+        target = time.monotonic() + max(duration, 0.0)
+        if target > self._reset_time:
+            self._reset_time = target
 
-        async def _release() -> None:
-            await asyncio.sleep(duration)
-            self._lock.release()
+        if not self._lock.locked():
+            await self._lock.acquire()
 
-        if block:
-            await self._lock.acquire()
-            await _release()
-        else:
-            await self._lock.acquire()
-            _ = asyncio.create_task(_release())  # noqa: RUF006
+            async def _release() -> None:
+                try:
+                    while True:
+                        remaining = self._reset_time - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        await asyncio.sleep(remaining)
+                finally:
+                    self._reset_time = 0.0
+                    self._unlock_task = None
+                    if self._lock.locked():
+                        self._lock.release()
+
+            self._unlock_task = asyncio.create_task(_release())
+
+        if block and self._unlock_task is not None:
+            await asyncio.shield(self._unlock_task)
 
     async def __aenter__(self) -> None:
         await self.acquire()
